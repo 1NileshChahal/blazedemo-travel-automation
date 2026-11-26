@@ -1,5 +1,7 @@
 # ✈ BlazeDemo Travel Automation
 
+[![Test Automation](https://github.com/1NileshChahal/blazedemo-travel-automation/actions/workflows/tests.yml/badge.svg)](https://github.com/1NileshChahal/blazedemo-travel-automation/actions/workflows/tests.yml)
+
 End-to-end **UI, API and performance test automation** plus a **booking → email workflow** for [BlazeDemo](https://blazedemo.com), a public flight-booking practice site provided by BlazeMeter for automation testing.
 
 Built with **Playwright + TypeScript** (Page Object Model), **Postman/Newman** and **Apache JMeter**.
@@ -20,6 +22,7 @@ Built with **Playwright + TypeScript** (Page Object Model), **Postman/Newman** a
 - Runs on **Chromium and Firefox** in parallel (22 tests)
 - Screenshots, video and trace are captured automatically on failure
 - HTML report produced after every run
+- **GitHub Actions CI** runs UI, API and performance tests on every push (see the Actions tab)
 
 ### 2. Booking → Email workflow (`workflow/book-and-email.ts`)
 A real automation, not only a test. In one command it:
@@ -81,6 +84,7 @@ workflow/              Booking → email automation script
 api-tests/postman/     Postman collection & environment (run with Newman)
 performance-tests/     JMeter load test plan, CSV data, runner script
 output/                Generated bookings.csv, email copies, screenshots (git-ignored)
+.github/workflows/     CI pipeline: UI, API and performance jobs
 ```
 
 ## Getting started

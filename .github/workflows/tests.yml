@@ -1,0 +1,81 @@
+name: Test Automation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ui-tests:
+    name: UI tests (Playwright) + email workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox
+      - run: npm test
+      - name: Run booking → email workflow
+        run: npm run workflow -- --from Boston --to Rome --passenger 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            output/
+          retention-days: 14
+
+  api-tests:
+    name: API tests (Postman / Newman)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:api
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-report
+          path: api-tests/reports/
+          retention-days: 14
+
+  performance-tests:
+    name: Performance smoke (JMeter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      JMETER_VERSION: 5.6.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install JMeter
+        run: |
+          curl -sSL "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" | tar xz -C "$RUNNER_TEMP"
+          echo "JMETER_HOME=$RUNNER_TEMP/apache-jmeter-${JMETER_VERSION}" >> "$GITHUB_ENV"
+      - name: Run light load test (3 users, 1 loop)
+        run: node performance-tests/run-jmeter.mjs -Jusers=3 -Jramp=5 -Jloops=1
+      - name: Fail if any request failed
+        run: |
+          errors=$(tail -n +2 performance-tests/jmeter/results/results.jtl | awk -F, '$8=="false"' | wc -l)
+          echo "Failed samples: $errors"
+          test "$errors" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jmeter-dashboard
+          path: performance-tests/jmeter/results/
+          retention-days: 14

@@ -1,0 +1,25 @@
+{
+  "name": "blazedemo-travel-automation",
+  "version": "1.0.0",
+  "description": "Playwright test automation + booking-to-email workflow for the BlazeDemo flight booking practice site",
+  "scripts": {
+    "test": "playwright test",
+    "test:chromium": "playwright test --project=chromium",
+    "test:headed": "playwright test --project=chromium --headed",
+    "report": "playwright show-report",
+    "workflow": "tsx workflow/book-and-email.ts"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.1"
+  },
+  "license": "MIT"
+}

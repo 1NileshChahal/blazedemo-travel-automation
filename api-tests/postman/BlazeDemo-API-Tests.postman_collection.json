@@ -1,0 +1,288 @@
+{
+  "info": {
+    "name": "BlazeDemo API Tests",
+    "description": "HTTP-level API tests for the BlazeDemo flight booking practice site (https://blazedemo.com).\n\nThe collection chains requests exactly like a real booking: values extracted from each response (cheapest flight, price, airline, confirmation id) are stored in collection variables and passed to the next request.\n\nRun in Postman: Collection > Run. Run from CLI: `npm run test:api`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Global checks applied to every request in the collection",
+          "pm.test(`[${pm.info.requestName}] response time is below ${pm.environment.get('maxResponseMs') || 5000} ms`, function () {",
+          "    pm.expect(pm.response.responseTime).to.be.below(Number(pm.environment.get('maxResponseMs') || 5000));",
+          "});",
+          "pm.test(`[${pm.info.requestName}] Content-Type is HTML`, function () {",
+          "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html');",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Smoke",
+      "item": [
+        {
+          "name": "01 - Home page loads",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.text();",
+                  "",
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Page title is BlazeDemo', () => {",
+                  "    pm.expect(body).to.match(/<title>\\s*BlazeDemo\\s*<\\/title>/);",
+                  "});",
+                  "",
+                  "pm.test('Welcome heading is shown', () => {",
+                  "    pm.expect(body).to.include('Welcome to the Simple Travel Agency!');",
+                  "});",
+                  "",
+                  "pm.test('Search form posts to reserve.php', () => {",
+                  "    pm.expect(body).to.include('action=\"reserve.php\"');",
+                  "});",
+                  "",
+                  "pm.test('Departure and destination dropdowns contain 7 cities each', () => {",
+                  "    const from = body.split('name=\"fromPort\"')[1].split('</select>')[0];",
+                  "    const to = body.split('name=\"toPort\"')[1].split('</select>')[0];",
+                  "    pm.expect((from.match(/<option/g) || []).length).to.eql(7);",
+                  "    pm.expect((to.match(/<option/g) || []).length).to.eql(7);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Booking flow (chained)",
+      "item": [
+        {
+          "name": "02 - Search flights",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.text();",
+                  "const from = pm.environment.get('fromPort');",
+                  "const to = pm.environment.get('toPort');",
+                  "",
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test(`Heading shows route ${from} -> ${to}`, () => {",
+                  "    pm.expect(body).to.include(`Flights from ${from} to ${to}:`);",
+                  "});",
+                  "",
+                  "// Parse every flight row from the hidden form inputs",
+                  "const flights = [];",
+                  "const re = /value=\"(\\d+)\" name=\"flight\">\\s*<input type=\"hidden\" value=\"([\\d.]+)\" name=\"price\">\\s*<input type=\"hidden\" value=\"([^\"]+)\" name=\"airline\">/g;",
+                  "let m;",
+                  "while ((m = re.exec(body)) !== null) {",
+                  "    flights.push({ flight: m[1], price: Number(m[2]), airline: m[3] });",
+                  "}",
+                  "",
+                  "pm.test('At least one flight is returned', () => {",
+                  "    pm.expect(flights.length).to.be.above(0);",
+                  "});",
+                  "",
+                  "pm.test('Every flight has a positive price and an airline', () => {",
+                  "    flights.forEach(f => {",
+                  "        pm.expect(f.price).to.be.above(0);",
+                  "        pm.expect(f.airline).to.not.be.empty;",
+                  "    });",
+                  "});",
+                  "",
+                  "// Pick the cheapest flight and pass it to the next request",
+                  "const cheapest = flights.reduce((a, b) => (b.price < a.price ? b : a));",
+                  "pm.collectionVariables.set('flight', cheapest.flight);",
+                  "pm.collectionVariables.set('price', cheapest.price);",
+                  "pm.collectionVariables.set('airline', cheapest.airline);",
+                  "console.log(`Found ${flights.length} flights; cheapest = ${cheapest.airline} #${cheapest.flight} at $${cheapest.price}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "fromPort", "value": "{{fromPort}}", "type": "text" },
+                { "key": "toPort", "value": "{{toPort}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/reserve.php",
+              "host": ["{{baseUrl}}"],
+              "path": ["reserve.php"]
+            }
+          }
+        },
+        {
+          "name": "03 - Choose cheapest flight",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.text();",
+                  "",
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Flight is reserved', () => {",
+                  "    pm.expect(body).to.include('has been reserved');",
+                  "});",
+                  "",
+                  "pm.test('Total cost is shown', () => {",
+                  "    pm.expect(body).to.match(/Total Cost: <em>[\\d.]+\\s*<\\/em>/);",
+                  "});",
+                  "",
+                  "pm.test('Passenger & payment form has all required fields', () => {",
+                  "    ['inputName', 'address', 'city', 'state', 'zipCode', 'cardType', 'creditCardNumber', 'creditCardMonth', 'creditCardYear', 'nameOnCard']",
+                  "        .forEach(field => pm.expect(body, `missing field ${field}`).to.include(`id=\"${field}\"`));",
+                  "});",
+                  "",
+                  "pm.test('Supported card types are Visa, Amex and Diners Club', () => {",
+                  "    ['value=\"visa\"', 'value=\"amex\"', 'value=\"dinersclub\"'].forEach(c => pm.expect(body).to.include(c));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "flight", "value": "{{flight}}", "type": "text" },
+                { "key": "price", "value": "{{price}}", "type": "text" },
+                { "key": "airline", "value": "{{airline}}", "type": "text" },
+                { "key": "fromPort", "value": "{{fromPort}}", "type": "text" },
+                { "key": "toPort", "value": "{{toPort}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/purchase.php",
+              "host": ["{{baseUrl}}"],
+              "path": ["purchase.php"]
+            }
+          }
+        },
+        {
+          "name": "04 - Purchase flight",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.text();",
+                  "const cell = (label) => {",
+                  "    const m = body.match(new RegExp('<td>' + label + '</td>\\\\s*<td>([^<]+)'));",
+                  "    return m ? m[1].trim() : null;",
+                  "};",
+                  "",
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('Thank-you message is shown', () => {",
+                  "    pm.expect(body).to.include('Thank you for your purchase today!');",
+                  "});",
+                  "",
+                  "const id = cell('Id');",
+                  "pm.test('Confirmation Id is numeric', () => pm.expect(id).to.match(/^\\d+$/));",
+                  "pm.test('Status is PendingCapture', () => pm.expect(cell('Status')).to.eql('PendingCapture'));",
+                  "pm.test('Amount is in USD', () => pm.expect(cell('Amount')).to.match(/USD$/));",
+                  "pm.test('Card number is masked (only last 4 digits visible)', () => pm.expect(cell('Card Number')).to.match(/^x{8,}\\d{4}$/));",
+                  "pm.test('Auth code is returned', () => pm.expect(cell('Auth Code')).to.match(/^\\d+$/));",
+                  "",
+                  "pm.collectionVariables.set('confirmationId', id);",
+                  "console.log(`Booking confirmed: #${id}`);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "inputName", "value": "{{passengerName}}", "type": "text" },
+                { "key": "address", "value": "12 MG Road", "type": "text" },
+                { "key": "city", "value": "Bengaluru", "type": "text" },
+                { "key": "state", "value": "Karnataka", "type": "text" },
+                { "key": "zipCode", "value": "560001", "type": "text" },
+                { "key": "cardType", "value": "visa", "type": "text" },
+                { "key": "creditCardNumber", "value": "4111111111111111", "type": "text" },
+                { "key": "creditCardMonth", "value": "12", "type": "text" },
+                { "key": "creditCardYear", "value": "2028", "type": "text" },
+                { "key": "nameOnCard", "value": "{{passengerName}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/confirmation.php",
+              "host": ["{{baseUrl}}"],
+              "path": ["confirmation.php"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative",
+      "item": [
+        {
+          "name": "05 - Unknown page returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/this-page-does-not-exist",
+              "host": ["{{baseUrl}}"],
+              "path": ["this-page-does-not-exist"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "flight", "value": "" },
+    { "key": "price", "value": "" },
+    { "key": "airline", "value": "" },
+    { "key": "confirmationId", "value": "" }
+  ]
+}

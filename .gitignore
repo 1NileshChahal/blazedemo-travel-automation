@@ -5,3 +5,5 @@ blob-report/
 output/
 .env
 app/
+api-tests/reports/
+performance-tests/jmeter/results/

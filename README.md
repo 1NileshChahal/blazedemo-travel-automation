@@ -1,8 +1,8 @@
 # ✈ BlazeDemo Travel Automation
 
-End-to-end **test automation** and a **booking → email workflow** for [BlazeDemo](https://blazedemo.com), a public flight-booking practice site provided by BlazeMeter for automation testing.
+End-to-end **UI, API and performance test automation** plus a **booking → email workflow** for [BlazeDemo](https://blazedemo.com), a public flight-booking practice site provided by BlazeMeter for automation testing.
 
-Built with **Playwright + TypeScript** using the **Page Object Model**.
+Built with **Playwright + TypeScript** (Page Object Model), **Postman/Newman** and **Apache JMeter**.
 
 > BlazeDemo is a public demo site and is not my product. This repository contains the automation I wrote against it.
 
@@ -20,7 +20,6 @@ Built with **Playwright + TypeScript** using the **Page Object Model**.
 - Runs on **Chromium and Firefox** in parallel (22 tests)
 - Screenshots, video and trace are captured automatically on failure
 - HTML report produced after every run
-- GitHub Actions CI runs the suite on every push
 
 ### 2. Booking → Email workflow (`workflow/book-and-email.ts`)
 A real automation, not only a test. In one command it:
@@ -35,17 +34,41 @@ Email delivery:
 - **No setup needed.** By default, the workflow uses a free [Ethereal](https://ethereal.email) test inbox and prints a link where you can open the delivered email.
 - **Real inbox.** Set SMTP environment variables (for example, a Gmail app password) and it sends a real email.
 
-### 3. API testing – Postman (`api-tests/postman/`)
-Postman collection and environment for API testing. Run with Newman:
-```bash
-npx newman run api-tests/postman/<collection>.json -e api-tests/postman/<environment>.json
-```
+### 3. API testing with Postman + Newman (`api-tests/postman/`)
+`BlazeDemo-API-Tests.postman_collection.json` is a **chained** HTTP test suite (5 requests, 32 assertions):
 
-### 4. Performance testing – JMeter (`performance-tests/jmeter/`)
-JMeter test plan(s) for load testing. Run in non-GUI mode:
+| Request | Key checks |
+|---|---|
+| 01 Home page | 200, page title, welcome text, 7 cities in each dropdown |
+| 02 Search flights | Route heading, parses **every** flight, validates prices/airlines, **stores the cheapest flight** in variables |
+| 03 Choose flight | Uses the extracted flight/price/airline; checks reservation, total cost, all form fields, card types |
+| 04 Purchase | Confirmation ID, `PendingCapture` status, USD amount, **masked card number**, auth code; saves the confirmation ID |
+| 05 Negative | Unknown page returns **404** |
+
+Collection-level tests on every request check that the **response time is under the SLA** (`maxResponseMs`) and that the Content-Type is correct.
+
+- **In Postman:** Import → select both files in `api-tests/postman/` → choose the *BlazeDemo* environment → Run collection.
+- **From the CLI (Newman):** `npm run test:api` produces a console summary and an HTML report at `api-tests/reports/api-report.html`.
+
+### 4. Performance testing with JMeter (`performance-tests/jmeter/`)
+`BlazeDemo-Booking-LoadTest.jmx` simulates concurrent users booking flights end to end:
+- **Thread group:** 10 users, 20 s ramp-up, 2 iterations each (all configurable)
+- **CSV data set:** `routes.csv` gives each user a different route
+- **Transaction controller:** measures the full "Book a flight" journey as one transaction
+- **Regex extractors:** carry flight, price, airline and confirmation ID between requests
+- **Response assertions** on every step and a **duration assertion** (SLA of 5 s)
+- Random think time (0.5–1.5 s) to model real users, plus a cookie manager and header manager
+
+Run in non-GUI mode with the HTML dashboard (needs Java and JMeter, with `JMETER_HOME` set or `jmeter` on PATH):
 ```bash
-jmeter -n -t performance-tests/jmeter/<plan>.jmx -l performance-tests/jmeter/results.jtl -e -o performance-tests/jmeter/report
+npm run test:perf                                  # default load
+npm run test:perf -- -Jusers=20 -Jramp=30 -Jloops=3 # custom load
 ```
+The dashboard is written to `performance-tests/jmeter/results/html-report/index.html`.
+
+Sample result (10 users × 2 loops): **80 requests, 0 % errors, average 486 ms, max 1.5 s.**
+
+> Load levels are deliberately small: BlazeDemo is a shared public practice site.
 
 ---
 
@@ -55,10 +78,9 @@ pages/                 Page Objects (HomePage, ReservePage, PurchasePage, Confir
 tests/                 Playwright UI test specs
 test-data/             Passengers (dummy data, public test cards) and routes
 workflow/              Booking → email automation script
-api-tests/postman/     Postman collections & environments
-performance-tests/jmeter/  JMeter test plans
+api-tests/postman/     Postman collection & environment (run with Newman)
+performance-tests/     JMeter load test plan, CSV data, runner script
 output/                Generated bookings.csv, email copies, screenshots (git-ignored)
-.github/workflows/     CI pipeline
 ```
 
 ## Getting started
@@ -110,4 +132,4 @@ npm run workflow
 - BlazeDemo is a mock backend and always returns a fixed sample card on the confirmation page. The test therefore checks that the card is *masked* (`xxxx…1234` format) rather than checking for exact digits. This is a deliberate decision, documented in the spec.
 
 ## Tech
-Playwright Test · TypeScript · Node.js · Nodemailer · GitHub Actions
+Playwright Test · TypeScript · Postman · Newman · Apache JMeter · Node.js · Nodemailer

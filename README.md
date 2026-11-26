@@ -35,16 +35,30 @@ Email delivery:
 - **No setup needed.** By default, the workflow uses a free [Ethereal](https://ethereal.email) test inbox and prints a link where you can open the delivered email.
 - **Real inbox.** Set SMTP environment variables (for example, a Gmail app password) and it sends a real email.
 
+### 3. API testing – Postman (`api-tests/postman/`)
+Postman collection and environment for API testing. Run with Newman:
+```bash
+npx newman run api-tests/postman/<collection>.json -e api-tests/postman/<environment>.json
+```
+
+### 4. Performance testing – JMeter (`performance-tests/jmeter/`)
+JMeter test plan(s) for load testing. Run in non-GUI mode:
+```bash
+jmeter -n -t performance-tests/jmeter/<plan>.jmx -l performance-tests/jmeter/results.jtl -e -o performance-tests/jmeter/report
+```
+
 ---
 
 ## Project structure
 ```
-pages/            Page Objects (HomePage, ReservePage, PurchasePage, ConfirmationPage)
-tests/            Playwright test specs
-test-data/        Passengers (dummy data, public test cards) and routes
-workflow/         Booking → email automation script
-output/           Generated bookings.csv, email copies, screenshots (git-ignored)
-.github/workflows CI pipeline
+pages/                 Page Objects (HomePage, ReservePage, PurchasePage, ConfirmationPage)
+tests/                 Playwright UI test specs
+test-data/             Passengers (dummy data, public test cards) and routes
+workflow/              Booking → email automation script
+api-tests/postman/     Postman collections & environments
+performance-tests/jmeter/  JMeter test plans
+output/                Generated bookings.csv, email copies, screenshots (git-ignored)
+.github/workflows/     CI pipeline
 ```
 
 ## Getting started
